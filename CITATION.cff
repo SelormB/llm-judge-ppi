@@ -1,0 +1,10 @@
+cff-version: 1.2.0
+message: "If you use this code, please cite it as below."
+title: "How Few Human Labels? Nonparametric, Design-Based Inference with LLM Judges of Tutoring Dialogues"
+authors:
+  - family-names: Buaka
+    given-names: Selorm
+    affiliation: "University of Northern Colorado"
+    orcid: "https://orcid.org/0009-0005-3991-4859"
+license: MIT
+repository-code: "https://github.com/SelormB/llm-judge-ppi"
