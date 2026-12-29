@@ -2,6 +2,7 @@
 # The judge runs: 3 models x 2 tasks = 6 array tasks, one full A100 each
 #SBATCH --account=rmacc-general
 #SBATCH --partition=aa100
+#SBATCH --nodes=1
 #SBATCH --qos=gpu-normal
 #SBATCH --ntasks=8
 #SBATCH --gres=gpu:a100-40gb:1

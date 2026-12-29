@@ -2,6 +2,7 @@
 # 15-minute check on a GPU slice: smallest model, 40 items per task
 #SBATCH --account=rmacc-general
 #SBATCH --partition=aa100
+#SBATCH --nodes=1
 #SBATCH --qos=gpu-testing
 #SBATCH --ntasks=4
 #SBATCH --gres=gpu:a100_3g.20gb:1
