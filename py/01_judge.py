@@ -125,6 +125,8 @@ def main():
     ap.add_argument("--token_budget", type=int, default=24000, help="tokens per batch")
     ap.add_argument("--max_len", type=int, default=6144)
     ap.add_argument("--device", default="cuda")
+    ap.add_argument("--part", type=int, default=0, help="score only part PART of NPARTS (for short queue slots)")
+    ap.add_argument("--nparts", type=int, default=1)
     a = ap.parse_args()
 
     torch.manual_seed(100)
@@ -138,6 +140,9 @@ def main():
         users, labels, key = [move_prompt(r) for r in df.itertuples()], MOVE_LABELS, ["dialogue_id", "turn"]
     if a.limit:
         df, users = df.iloc[:a.limit].reset_index(drop=True), users[:a.limit]
+    if a.nparts > 1:
+        keep = np.arange(len(df)) % a.nparts == a.part
+        df, users = df[keep].reset_index(drop=True), [u for u, k in zip(users, keep) if k]
 
     tok = AutoTokenizer.from_pretrained(a.model)
     tok.padding_side = "left"
@@ -161,7 +166,10 @@ def main():
     out["truncated"] = lens > a.max_len
     tag = a.model.split("/")[-1]
     suffix = f"_limit{a.limit}" if a.limit else ""
-    path = os.path.join(OUT, f"{a.task}_{tag}{suffix}.csv")
+    if a.nparts > 1:
+        os.makedirs(os.path.join(OUT, "parts"), exist_ok=True)
+        suffix += f"_part{a.part:02d}of{a.nparts:02d}"
+    path = os.path.join(OUT, "parts" if a.nparts > 1 else "", f"{a.task}_{tag}{suffix}.csv")
     out.to_csv(path, index=False)
     meta = dict(model=a.model, task=a.task, n=len(out), seconds=round(secs, 1),
                 gpu=torch.cuda.get_device_name(0) if torch.cuda.is_available() else "cpu", torch=torch.__version__,

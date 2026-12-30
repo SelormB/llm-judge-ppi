@@ -3,3 +3,4 @@ data/dialogues.csv
 data/moves.csv
 results/judge/*_limit*
 *.pyc
+results/judge/parts/
