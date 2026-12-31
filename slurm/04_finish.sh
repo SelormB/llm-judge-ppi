@@ -11,7 +11,7 @@
 source /projects/$USER/llm-judge-ppi/slurm/env.sh
 Rscript R/03_agreement.R
 Rscript R/05_figures.R
-rm -rf results/judge/parts
-tar czf ~/llmjudge_results.tar.gz results figures logs
+
+tar czf ~/llmjudge_results.tar.gz --exclude=results/judge/parts results figures logs
 ls -lh ~/llmjudge_results.tar.gz
 echo "DONE finish"
