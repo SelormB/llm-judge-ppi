@@ -6,6 +6,7 @@ suppressPackageStartupMessages(library(data.table))
 args <- commandArgs(FALSE); here <- dirname(normalizePath(sub("--file=", "", args[grep("--file=", args)])))
 root <- normalizePath(file.path(here, ".."))
 d <- fread(file.path(root, "data", "dialogues.csv")); mv <- fread(file.path(root, "data", "moves.csv"))
+mv[, turn := as.integer(turn)]
 spec <- list(outcome = list(col = "outcome", labs = c("solved", "revealed", "not_solved"), pos = "solved", key = "dialogue_id", ref = d),
              move = list(col = "move", labs = c("focus", "probing", "telling", "generic"), pos = "telling", key = c("dialogue_id", "turn"), ref = mv))
 auc <- function(y, s) { r <- rank(s); n1 <- sum(y); n0 <- length(y) - n1; (sum(r[y == 1]) - n1 * (n1 + 1) / 2) / (n1 * n0) }
@@ -14,6 +15,7 @@ for (f in list.files(file.path(root, "results", "judge"), "\\.csv$")) {
   if (grepl("limit", f)) next
   task <- sub("_.*", "", f); tag <- sub("^[a-z]+_(.*)\\.csv$", "\\1", f); s <- spec[[task]]
   j <- fread(file.path(root, "results", "judge", f))
+  if ("turn" %in% names(j)) j[, turn := as.integer(turn)]
   x <- merge(s$ref[, c(s$key, s$col), with = FALSE], j, by = s$key)
   x <- x[!is.na(get(s$col)) & get(s$col) != ""]
   P <- as.matrix(x[, paste0("p_", s$labs), with = FALSE]); pred <- s$labs[max.col(P, ties.method = "first")]
