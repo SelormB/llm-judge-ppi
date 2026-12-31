@@ -2,7 +2,7 @@
 
 **Author:** Selorm Buaka, PhD Student, Applied Statistics and Research Methods, University of Northern Colorado ([ORCID 0009-0005-3991-4859](https://orcid.org/0009-0005-3991-4859))
 **Compute:** CU Boulder Alpine (RMACC), NVIDIA A100 GPU · **Languages:** R 4.4 (all statistics), Python (running the language models only) · **Seed:** 100
-**Status:** code complete and tested; results pending the Alpine runs.
+**Status:** complete. Paper: [`llm_judge_final_report.pdf`](llm_judge_final_report.pdf).
 
 ## The question
 
@@ -21,6 +21,39 @@ Every conversation has a human label, but it is seen only for the conversations 
   - Design-based (Horvitz–Thompson-type) variances.
   - **Finite-sample betting confidence intervals** for sampling without replacement (Waudby-Smith and Ramdas, 2024). These are valid at every sample size, with no normal approximation.
 - **Baselines.** Human labels only, PPI and power-tuned PPI++ (Angelopoulos et al., 2023; Angelopoulos, Duchi and Zrnic, 2023). These are themselves model-free difference estimators.
+
+## Results
+
+**Paper:** [`llm_judge_final_report.pdf`](llm_judge_final_report.pdf) (10 pages). All numbers below are in `results/`.
+
+**1. The judges agree poorly with teachers.** Cohen's kappa ranged from 0.06 to 0.21. Raw judge estimates were badly biased:
+
+| Estimand | Truth | Qwen2.5-1.5B | Phi-3.5-mini | Qwen2.5-7B |
+| --- | --- | --- | --- | --- |
+| Solved rate | 0.748 | 0.621 | 0.926 | 0.417 |
+| Telling share | 0.166 | 0.237 | 0.021 | 0.439 |
+| Long–short gap | −0.323 | −0.022 | −0.047 | −0.158 |
+
+Qwen2.5-7B nevertheless *ranks* well (AUC 0.83 for solved, 0.80 for telling); it is just badly calibrated.
+
+**2. With human labels, every method is valid.** Largest absolute bias 0.005. Coverage of 95% intervals was 0.94–0.97 at 100 or more labels and 0.92–0.96 at 50 (human labels alone had 0.926 at 50 too). Betting intervals covered 0.96–0.99 at every budget.
+
+**3. Calibration learned from labels turns a weak judge into savings.** Human labels saved at n = 200 (Qwen2.5-7B for single-judge rows):
+
+| Method | Solved rate | Telling share | Long–short gap |
+| --- | --- | --- | --- |
+| PPI (raw judge) | −48% | −119% | −38% |
+| PPI++ | 8% | 21% | 17% |
+| Isotonic-CF | 23% | 23% | 21% |
+| Forest-CF, all judges | 35% | 21% | 31% |
+| **Active labeling + forest** | **38%** | **25%** | **35%** |
+
+- 200 actively chosen labels gave the precision of 323 human-only labels for the solved rate; 400 gave the precision of 667.
+- Plain PPI with the miscalibrated 7B judge was *worse* than human labels alone (intervals 13–61% wider). PPI++ (λ ≈ 0.3) and isotonic recalibration removed the harm.
+
+**4. Guarantees cost width.** Finite-sample betting intervals were 16–43% wider than the normal-approximation intervals.
+
+**Bottom line:** judge an AI grader by how well it ranks, not by how often it agrees, and let a small, well-chosen set of human labels supply the calibration.
 
 ## Data
 
@@ -91,7 +124,10 @@ The design-based (normal-approximation) intervals undercover slightly at n = 50.
 | `R/04_simulation.R` | synthetic simulation |
 | `R/05_figures.R` | figures (ggplot2) |
 | `tests/` | the validation tests above |
-| `slurm/` | Alpine job scripts, in run order |
+| `slurm/` | Alpine job scripts, in run order (`02b` and `04` are the test-queue fallback and the finish job) |
+| `results/` | judge outputs, Monte Carlo summary and raw replicates, agreement, simulation |
+| `figures/` | the five figures (PNG and PDF), made on Alpine |
+| `paper/` | LaTeX source of the paper |
 
 ## Run it on Alpine
 

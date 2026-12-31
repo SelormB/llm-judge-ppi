@@ -1,0 +1,172 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{mathptmx}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage[round]{natbib}
+\usepackage{setspace}
+\usepackage[hidelinks]{hyperref}
+\usepackage[font=small]{caption}
+\setstretch{1.15}
+
+\title{\textbf{How Few Human Labels? Nonparametric, Design-Based Inference\\ with LLM Judges of Tutoring Dialogues}}
+\author{Selorm Buaka\\[2pt]
+\small PhD Student, Applied Statistics and Research Methods, University of Northern Colorado\\
+\small ORCID 0009-0005-3991-4859 \quad Code and data: \url{https://github.com/SelormB/llm-judge-ppi}}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Language models are increasingly used to grade other AI systems because human grading is slow and costly, but an AI judge can be biased in ways its outputs do not reveal. We ask how few human labels are needed for valid inference about tutoring when open language models do most of the grading, without assuming any model for the outcome. Three open judges (Qwen2.5-1.5B, Phi-3.5-mini and Qwen2.5-7B) scored all 2,848 labeled conversations and 18,541 teacher turns of MathDial, a public corpus of math tutoring dialogues in which every conversation carries the teacher's own label, so the truth is known. As raters the judges were poor: Cohen's kappa against teachers was 0.06 to 0.21, and judge-only estimates were badly biased (solved rate 0.42 to 0.93 against a true 0.75; the long-versus-short solved-rate gap $-0.02$ to $-0.16$ against $-0.32$). We then treat the human label as missing by design and compare estimators whose validity rests only on the known labeling probabilities: human labels alone, prediction-powered inference (PPI) and PPI++, cross-fitted nonparametric difference estimators (isotonic calibration of one judge; a random forest over all judges), active labeling with Neyman-type probabilities, and finite-sample betting intervals for sampling without replacement. Over 1,000 replicates at each of 50 to 400 human labels, every method was essentially unbiased ($|$bias$|\le 0.005$), with coverage of 0.94 to 0.97 at 100 or more labels and 0.92 to 0.96 at 50. Plain PPI with the best-ranking judge was harmful, widening intervals by 13 to 61\% because the judge was miscalibrated; power tuning and isotonic recalibration removed the harm. Active labeling with a forest over all three judges saved the most: at 200 labels it matched the precision of 323 human-only labels for the solved rate (38\% fewer labels), and saved 25 to 41\% across estimands and budgets of 200 or more. Betting intervals held at every budget but were 16 to 43\% wider. Weak judges that rank well are useful, but only through estimators that learn their calibration from the labels.
+\end{abstract}
+
+\section{Introduction}
+Evaluating AI systems increasingly relies on other AI systems. ``LLM-as-a-judge'' is attractive because human preferences are expensive to collect, and strong judges can agree with humans about as often as humans agree with each other \citep{zheng2023}. Tutoring is a hard case: whether a student learned is difficult to verify, labels require teachers' time, and a judge that is systematically generous or harsh shifts every estimate built on it, while its outputs look equally confident either way.
+
+A statistical answer is to keep a small sample of human labels and use it to correct the judge. Prediction-powered inference (PPI) does this for means and regression coefficients with intervals that are valid whatever the predictor's errors \citep{angelopoulos2023}; PPI++ tunes how much the predictions are trusted \citep{angelopoulos2023ppipp}; cross-prediction learns the predictor from the labels themselves \citep{zrnic2024cross}; and active inference spends labels where the model is unsure \citep{zrnic2024active}. These estimators are close relatives of the difference and model-assisted estimators of survey sampling \citep{sarndal1992}, with the labeled set as a probability sample whose inclusion probabilities the analyst chooses.
+
+This paper evaluates these ideas on real tutoring data where the truth is known, within a framework that is nonparametric and design-based throughout: no model is assumed for the human label, working predictions come only from nonparametric learners, and validity rests on the known labeling design. We ask four questions.
+
+\begin{itemize}\setlength\itemsep{1pt}
+\item[RQ1.] How well do three open language-model judges agree with teachers' own labels, in accuracy, ranking, calibration and bias?
+\item[RQ2.] Which estimators give 95\% intervals that cover the true value about 95\% of the time when only $n$ conversations are human-labeled?
+\item[RQ3.] How many human labels does each valid estimator save, and do combining judges or targeting labels where judges disagree save more?
+\item[RQ4.] When does a judge stop helping or start hurting, and what does a finite-sample guarantee cost?
+\end{itemize}
+
+\section{Data and estimands}
+MathDial \citep{macina2023} contains 2,861 one-to-one tutoring conversations on multi-step math word problems, collected between human teachers and a language model prompted to play a 7th-grade student with a typical misconception. After each conversation the teacher recorded whether the student solved the problem without the answer being revealed (2,848 conversations labeled: 74.8\% solved), and tagged each of their own turns as a focus, probing, telling or generic move (18,541 turns: 16.6\% telling). Before any judge saw the text we removed these tags, so the judges never see the labels they are scored against.
+
+We estimate three finite-population quantities, each a mean or a difference of means: the \emph{solved rate} $\theta_1 = 0.748$; the \emph{telling share}, the fraction of teacher turns that are telling moves $\theta_2 = 0.166$ (a ratio of totals with the conversation as sampling unit); and the \emph{long--short gap}, the solved rate among conversations with more teacher turns than the median minus that among shorter ones, $\theta_3 = -0.323$. Because every conversation is labeled, these true values are known, and any method's interval can be checked against them.
+
+\section{Judges}
+Three open instruction-tuned models served as judges: Qwen2.5-1.5B-Instruct and Qwen2.5-7B-Instruct \citep{qwen2024} and Phi-3.5-mini-instruct \citep{abdin2024}, about 1.5, 3.8 and 7.6 billion parameters. For each conversation the judge saw the problem, the correct solution and the conversation, and was asked whether the student solved it (A), solved it only after the teacher revealed the answer (B), or did not solve it (C). For each teacher turn it saw the problem, the conversation so far and the turn, and chose among four move types defined as in MathDial. Rather than generating text, one forward pass gave the probability of each answer letter, renormalised over the options; the median probability mass on valid letters was 0.998 to 1.000 and no prompt was truncated. The judges ran on CU Boulder's Alpine cluster (NVIDIA A100 and L40 GPUs); the 7B model took 21 minutes for all 18,541 turns on one L40. The scores are deterministic and reproduce exactly.
+
+\section{Methods}
+\paragraph{Design-based setup.} Index the $M$ conversations by $i$. Each has a human label $y_i$, judge scores $f_i$ and covariates $x_i$ (number of teacher turns, session position), all observed except $y_i$, which is seen only if conversation $i$ is selected for human labeling ($R_i=1$). The analyst chooses the selection probabilities $\pi_i$, so they are known. Inference targets the finite-population quantity, and the only randomness is which conversations are labeled. No model for $y$ given $f$ or $x$ is assumed.
+
+\paragraph{Difference estimators.} For any working prediction $m_i$, the estimator
+\begin{equation}
+\hat\theta = \frac{1}{M}\Big[\sum_{i=1}^{M} m_i + \sum_{i=1}^{M} \frac{R_i}{\pi_i}\,(y_i - m_i)\Big]
+\end{equation}
+is design-unbiased whatever $m$ is \citep{horvitz1952,sarndal1992}: the second term is a Horvitz--Thompson estimate of the total prediction error. Its design variance is estimated by $M^{-2}\sum_i R_i (1-\pi_i)\pi_i^{-2}(y_i-m_i)^2$. A good $m$ shrinks the residuals and hence the interval; a poor $m$ widens the interval but cannot bias it.
+
+\paragraph{Working predictions.} \emph{PPI} takes $m_i = f_i$, one judge's raw probability; \emph{PPI++} takes $m_i=\lambda f_i$ with $\lambda\in[0,1]$ chosen to minimise variance \citep{angelopoulos2023,angelopoulos2023ppipp}, so $\lambda = 0$ recovers human labels alone. \emph{Isotonic-CF} calibrates one judge nonparametrically: $m$ is the isotonic (monotone) regression of $y$ on $f$, assuming only that a higher score does not mean a lower chance. \emph{Forest-CF} uses a random forest \citep{wright2017} of $y$ on all three judges' scores and the covariates. Both learners are \emph{cross-fitted} \citep{zrnic2024cross}: the labeled conversations are split into five folds, each labeled conversation is predicted by learners fitted without it, and unlabeled conversations receive the average of the five learners. For the telling share the unit is the conversation, $y_i$ is its count of telling turns, the scores are summed over its turns, and the estimate is divided by the known mean number of turns. The gap $\theta_3$ is the difference of two domain estimates (long and short conversations, a classification known for every conversation).
+
+\paragraph{Active labeling.} Instead of a simple random sample, conversations can be labeled with probabilities $\pi_i \propto \tfrac12\bar s + \tfrac12 s_i$, scaled to an expected budget $n$, where $s_i$ is the judges' uncertainty (for the solved rate, $s_i=\sqrt{\bar f_i(1-\bar f_i)}$ with $\bar f_i$ the mean judge probability) and the uniform half keeps every $\pi_i$ away from zero. This is a Neyman-type allocation \citep{zrnic2024active}; with known $\pi_i$, equation (1) remains unbiased.
+
+\paragraph{Finite-sample intervals.} The intervals above rely on a normal approximation. For the solved rate we also report a confidence interval by betting for sampling without replacement \citep{waudbysmith2024}, which holds at every sample size: for each candidate mean, a hedged capital process bets on each draw against its conditional mean given the earlier draws, and the candidate is excluded once the capital exceeds $1/\alpha$. We apply it to human labels alone and to PPI residuals $y_i - f_i\in[-1,1]$.
+
+\paragraph{Monte Carlo design.} For $n\in\{50,100,200,400\}$ we drew the labeling design 1,000 times (seed 100), applied every method, and recorded coverage of the known truth, median interval width, bias, RMSE, and the \emph{effective sample size}: the number of human labels that, used alone, would give the same median width ($n$ divided by the squared width ratio). The share of labels saved is $1-n/n_{\text{eff}}$. A synthetic simulation over judge quality and bias (2,800 units, 1,000 replicates per cell) complements the real-data results. All statistics were computed in R; code and results are public.
+
+\section{Results}
+\subsection{The judges agree poorly with teachers but still rank (RQ1)}
+Table~\ref{tab:agree} summarises agreement. Accuracy was low and kappa ranged from 0.06 to 0.21; the move classification was close to chance for the two smaller models. Ranking ability differed sharply: Qwen2.5-7B separated solved from unsolved conversations with an AUC of 0.83 and telling from other moves with 0.80, while Qwen2.5-1.5B was at chance for telling (0.50). Calibration was poor for every judge (Figure~\ref{fig:cal}): Qwen2.5-7B said ``solved'' for only 42\% of conversations against a true 75\%, and labeled 44\% of turns telling against 17\%; Phi-3.5 erred the other way, calling 93\% solved and almost nothing telling.
+
+\begin{table}[htbp]\centering\small
+\caption{Judge agreement with teachers' own labels. Accuracy and kappa use the judge's most likely class; AUC, ECE (expected calibration error, 10 equal-count bins) and prevalence use the probability of the target class.}\label{tab:agree}
+\begin{tabular}{llrrrrrr}\toprule
+Task & Judge & Accuracy & Kappa & AUC & ECE & Judge prev. & True prev.\\\midrule
+Outcome (solved) & Qwen2.5-1.5B & 0.617 & 0.093 & 0.632 & 0.159 & 0.621 & 0.748\\
+ & Phi-3.5-mini & 0.748 & 0.062 & 0.769 & 0.178 & 0.926 & 0.748\\
+ & Qwen2.5-7B & 0.513 & 0.197 & 0.829 & 0.355 & 0.417 & 0.748\\\midrule
+Move (telling) & Qwen2.5-1.5B & 0.346 & 0.084 & 0.496 & 0.152 & 0.237 & 0.166\\
+ & Phi-3.5-mini & 0.355 & 0.055 & 0.648 & 0.146 & 0.021 & 0.166\\
+ & Qwen2.5-7B & 0.402 & 0.208 & 0.801 & 0.317 & 0.439 & 0.166\\\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]\centering
+\includegraphics[width=0.88\textwidth]{figures/fig1_calibration.pdf}
+\caption{Calibration of each judge's probability against teachers' labels (10 equal-count bins; dashed line = perfect calibration).}\label{fig:cal}
+\end{figure}
+
+Judge-only estimates inherit this miscalibration (Table~\ref{tab:naive}). The solved rate ranged from 0.42 to 0.93 against a true 0.75. Most strikingly, every judge missed most of the long--short gap: teachers' labels show that longer conversations were solved 32 percentage points less often, while the judges put the gap at 2 to 16 points. An evaluation based on any of these judges alone would understate how much longer tutoring conversations signal trouble.
+
+\begin{table}[htbp]\centering\small
+\caption{Judge-only estimates (no human labels) against the truth.}\label{tab:naive}
+\begin{tabular}{lrrrr}\toprule
+Estimand & Truth & Qwen2.5-1.5B & Phi-3.5-mini & Qwen2.5-7B\\\midrule
+Solved rate & 0.748 & 0.621 & 0.926 & 0.417\\
+Telling share & 0.166 & 0.237 & 0.021 & 0.439\\
+Long--short gap & $-0.323$ & $-0.022$ & $-0.047$ & $-0.158$\\\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Design-based intervals are valid (RQ2)}
+With human labels in the loop, every method was essentially unbiased: across all methods, estimands and budgets the largest absolute bias was 0.005. Coverage of the nominal 95\% intervals ranged from 0.94 to 0.97 at 100 or more labels and from 0.92 to 0.96 at 50 (Figure~\ref{fig:cov}; Monte Carlo standard error about 0.007). The small shortfall at $n=50$ appears equally for human labels alone (0.926 for the telling share) and so reflects the normal approximation at small samples, not the judges. The betting intervals covered 0.96 to 0.99 of the time at every budget, as their finite-sample guarantee requires.
+
+\begin{figure}[htbp]\centering
+\includegraphics[width=\textwidth]{figures/fig2_coverage.pdf}
+\caption{Coverage of 95\% intervals over 1,000 replicates per budget; bars are $\pm1.96$ Monte Carlo standard errors. PPI++ uses Qwen2.5-7B, the judge with the highest kappa.}\label{fig:cov}
+\end{figure}
+
+\subsection{Calibration learned from labels turns a weak judge into savings (RQ3)}
+Figure~\ref{fig:width} and Table~\ref{tab:saved} show precision. Plain PPI with Qwen2.5-7B, the judge that ranked best, was \emph{harmful}: its intervals were 13 to 32\% wider than human labels alone for the solved rate and 39 to 61\% wider for the telling share. The reason is calibration: PPI corrects the judge's average error but keeps its scale, and a judge that compresses most probabilities toward 0 or 1 adds variance. PPI++ detected this, trusting the 7B judge with $\lambda$ of only 0.31 to 0.35 on average, and saved 8 to 21\% of labels at $n=200$. Isotonic calibration of the same judge did better (21 to 23\%), because it keeps the judge's ranking and relearns the scale from the labels.
+
+\begin{figure}[htbp]\centering
+\includegraphics[width=\textwidth]{figures/fig3_width.pdf}
+\caption{Median interval width relative to human labels alone (below 1 = fewer labels needed).}\label{fig:width}
+\end{figure}
+
+Combining all three judges with the covariates in a cross-fitted forest saved more (21 to 35\% at $n=200$), and active labeling saved the most: 38\% for the solved rate, 25\% for the telling share and 35\% for the gap at $n=200$, rising to 29 to 41\% at $n=400$ as the forest learns better from more labels. Concretely, 200 actively chosen labels gave the precision of 323 randomly chosen human-only labels for the solved rate, and 400 gave the precision of 667.
+
+\begin{table}[htbp]\centering\small
+\caption{Share of human labels saved at $n=200$ (positive = fewer labels needed for the same median width; negative = more). Single-judge rows use Qwen2.5-7B.}\label{tab:saved}
+\begin{tabular}{lrrr}\toprule
+Method & Solved rate & Telling share & Long--short gap\\\midrule
+PPI (raw judge) & $-48$\% & $-119$\% & $-38$\%\\
+PPI++ & 8\% & 21\% & 17\%\\
+Isotonic-CF & 23\% & 23\% & 21\%\\
+Forest-CF, all judges & 35\% & 21\% & 31\%\\
+Active labeling + forest & \textbf{38\%} & \textbf{25\%} & \textbf{35\%}\\
+Betting, human labels only & $-59$\% & -- & --\\\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]\centering
+\includegraphics[width=\textwidth]{figures/fig4_labels_saved.pdf}
+\caption{Human labels saved at $n=200$ by every method and judge.}\label{fig:saved}
+\end{figure}
+
+Judge choice mattered (Figure~\ref{fig:saved}). Qwen2.5-1.5B, which could not rank telling moves, saved nothing for any method that relied on it alone. Phi-3.5's predictions were useful for the solved rate (isotonic 14\%) but not for moves, where it almost never predicted telling.
+
+\subsection{When judges help and what guarantees cost (RQ4)}
+The synthetic simulation (Figure~\ref{fig:sim}) generalises the real-data pattern. When the judge carries no information (AUC 0.5), plain PPI widened intervals by 12 to 16\% while PPI++ stayed within 4\% of human labels alone; once the judge's AUC passed about 0.75, both helped, and near-perfect judges cut widths by up to 76\%. Kappa is therefore the wrong yardstick for an AI judge used this way: Qwen2.5-7B had a kappa of only 0.20 but an AUC above 0.8, and that ranking, recalibrated from labels, is what produced the savings.
+
+\begin{figure}[htbp]\centering
+\includegraphics[width=0.85\textwidth]{figures/fig5_simulation.pdf}
+\caption{Synthetic simulation: interval width relative to human labels alone, by judge quality (AUC), for PPI and PPI++.}\label{fig:sim}
+\end{figure}
+
+The finite-sample guarantee has a price. Betting intervals were 26\% wider than Wald intervals for human labels alone and 16 to 43\% wider for PPI residuals, because they must hold for any population with values in a known range. They are the safe choice when labels are very few; above about 100 labels the design-based normal intervals were already close to nominal.
+
+\section{Discussion and limitations}
+The practical message is that a weak AI judge is still worth using, but only through an estimator that learns its calibration from human labels. Raw judge estimates were badly biased, and even the bias-correcting PPI could make things worse when the judge's scale was off. Estimators that keep the judge's ranking and relearn its scale (isotonic calibration, a forest over several judges) were valid and needed 21 to 41\% fewer human labels, and choosing which conversations to label where the judges were unsure added a further few points. None of this required a model for the outcome: validity came from the labeling design alone.
+
+There are limitations. First, MathDial's students are a language model playing a student; the teachers and their labels are real, but conclusions about real learners need real learners. Second, teacher self-labels are themselves noisy; every method here targets the teachers' labels, not an unobservable ground truth. Third, the judges are small open models, possibly exposed to MathDial in pretraining; stronger judges would likely save more, and exposure would inflate agreement, but neither changes validity, which does not depend on the judges. Fourth, inference is design-based for these conversations; generalising to new problems would require a superpopulation variance that accounts for several conversations sharing a problem (1,111 problems). Fifth, the normal-approximation intervals undercovered slightly at 50 labels; extending finite-sample betting intervals to the cross-fitted and active estimators, which would close that gap, is the natural next methodological step.
+
+\section{Conclusion}
+On real tutoring data with a known truth, open language-model judges agreed poorly with teachers and their raw estimates were wrong by up to 33 percentage points. Treating human labels as missing by design, nonparametric difference estimators gave valid intervals and, with active labeling and a forest over all judges, matched the precision of about 1.6 times as many human-only labels. For AI evaluation, the lesson is to measure a judge by how well it ranks, not by how often it agrees, and to let a small, well-chosen set of human labels supply the calibration.
+
+\paragraph{Reproducibility.} All code (Python for the judges, R for all statistics), Slurm scripts for Alpine, judge outputs, Monte Carlo results and figures are at \url{https://github.com/SelormB/llm-judge-ppi}. MathDial is CC BY 4.0. Seed 100 throughout.
+
+\begin{thebibliography}{12}\small
+\bibitem[Abdin et al.(2024)]{abdin2024} Abdin, M., et al. (2024). Phi-3 technical report: A highly capable language model locally on your phone. arXiv:2404.14219.
+\bibitem[Angelopoulos et al.(2023a)]{angelopoulos2023} Angelopoulos, A. N., Bates, S., Fannjiang, C., Jordan, M. I., and Zrnic, T. (2023). Prediction-powered inference. \emph{Science}, 382, 669--674.
+\bibitem[Angelopoulos et al.(2023b)]{angelopoulos2023ppipp} Angelopoulos, A. N., Duchi, J. C., and Zrnic, T. (2023). PPI++: Efficient prediction-powered inference. arXiv:2311.01453.
+\bibitem[Horvitz and Thompson(1952)]{horvitz1952} Horvitz, D. G., and Thompson, D. J. (1952). A generalization of sampling without replacement from a finite universe. \emph{Journal of the American Statistical Association}, 47(260), 663--685.
+\bibitem[Macina et al.(2023)]{macina2023} Macina, J., et al. (2023). MathDial: A dialogue tutoring dataset with rich pedagogical properties grounded in math reasoning problems. \emph{Findings of EMNLP 2023}, 5602--5621.
+\bibitem[Qwen Team(2024)]{qwen2024} Qwen Team (Yang, A., et al.) (2024). Qwen2.5 technical report. arXiv:2412.15115.
+\bibitem[S\"arndal et al.(1992)]{sarndal1992} S\"arndal, C.-E., Swensson, B., and Wretman, J. (1992). \emph{Model Assisted Survey Sampling}. New York: Springer.
+\bibitem[Waudby-Smith and Ramdas(2024)]{waudbysmith2024} Waudby-Smith, I., and Ramdas, A. (2024). Estimating means of bounded random variables by betting. \emph{Journal of the Royal Statistical Society Series B}, 86(1), 1--27.
+\bibitem[Wright and Ziegler(2017)]{wright2017} Wright, M. N., and Ziegler, A. (2017). ranger: A fast implementation of random forests for high dimensional data in C++ and R. \emph{Journal of Statistical Software}, 77(1), 1--17.
+\bibitem[Zheng et al.(2023)]{zheng2023} Zheng, L., et al. (2023). Judging LLM-as-a-judge with MT-Bench and Chatbot Arena. \emph{Advances in Neural Information Processing Systems 36} (Datasets and Benchmarks Track).
+\bibitem[Zrnic and Cand\`es(2024a)]{zrnic2024cross} Zrnic, T., and Cand\`es, E. J. (2024). Cross-prediction-powered inference. \emph{Proceedings of the National Academy of Sciences}, 121(15), e2322083121.
+\bibitem[Zrnic and Cand\`es(2024b)]{zrnic2024active} Zrnic, T., and Cand\`es, E. J. (2024). Active statistical inference. \emph{Proceedings of the 41st International Conference on Machine Learning}, PMLR 235, 62993--63010.
+\end{thebibliography}
+\end{document}

@@ -1,0 +1,28 @@
+{
+ "model": "Qwen/Qwen2.5-7B-Instruct",
+ "task": "move",
+ "n": 18541,
+ "seconds": 1255.5,
+ "gpu": "NVIDIA L40",
+ "torch": "2.5.1+cu121",
+ "median_letter_mass": 1.0,
+ "n_truncated": 0,
+ "option_token_ids": [
+  [
+   32,
+   362
+  ],
+  [
+   33,
+   425
+  ],
+  [
+   34,
+   356
+  ],
+  [
+   35,
+   422
+  ]
+ ]
+}

@@ -4,3 +4,6 @@ data/moves.csv
 results/judge/*_limit*
 *.pyc
 results/judge/parts/
+paper/*.aux
+paper/*.log
+paper/*.out
